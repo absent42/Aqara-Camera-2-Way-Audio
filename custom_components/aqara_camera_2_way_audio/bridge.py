@@ -6,8 +6,10 @@ to this script's stdin. The script encodes it to AAC-LC ADTS, manages the
 Aqara TCP control session, and sends frames to the camera via UDP RTP.
 
 go2rtc invokes this as a script (not a module) since exec.Command does not
-support shell syntax like PYTHONPATH=. The sys.path setup at the top of this
-file ensures package imports resolve when run directly.
+support shell syntax like PYTHONPATH=. The bridge must also run under a
+Python without Home Assistant installed (for example the go2rtc app), so it
+loads only its Home Assistant-free sibling modules (const, protocol, encoder)
+and never the package __init__.py. See _register_standalone_package().
 
 go2rtc stream config example (written automatically by the integration):
   streams:
@@ -29,14 +31,36 @@ import socket
 import sys
 import threading
 import time
+import types
 
-# When go2rtc spawns this as a script (not a module), ensure the HA config
-# directory is on sys.path so package imports resolve correctly.
-# go2rtc uses exec.Command (not a shell), so PYTHONPATH can't be set via
-# shell syntax in the exec URL.
-_config_dir = str(pathlib.Path(__file__).resolve().parents[2])
-if _config_dir not in sys.path:
-    sys.path.insert(0, _config_dir)
+_PACKAGE = "custom_components.aqara_camera_2_way_audio"
+
+
+def _register_standalone_package() -> None:
+    """Let sibling modules import without running the package __init__.py.
+
+    When go2rtc runs this file as a script, the integration package is not
+    loaded. Importing it normally would execute __init__.py, which needs
+    Home Assistant and voluptuous. Registering bare package modules whose
+    __path__ points at the real directories lets the absolute and relative
+    imports of const, protocol and encoder resolve without that. Inside
+    Home Assistant (and in tests) the real package is already loaded and
+    this does nothing.
+    """
+    if _PACKAGE in sys.modules:
+        return
+    package_dir = pathlib.Path(__file__).resolve().parent
+    for name, path in (
+        ("custom_components", package_dir.parent),
+        (_PACKAGE, package_dir),
+    ):
+        if name not in sys.modules:
+            module = types.ModuleType(name)
+            module.__path__ = [str(path)]
+            sys.modules[name] = module
+
+
+_register_standalone_package()
 
 from custom_components.aqara_camera_2_way_audio.const import (  # noqa: E402
     AAC_FRAME_SAMPLES,
@@ -311,7 +335,7 @@ def main() -> None:
 
     if len(sys.argv) < 2:
         print(
-            "Usage: python3 -m custom_components.aqara_camera_2_way_audio.bridge CAMERA_IP",
+            "Usage: python3 bridge.py CAMERA_IP",
             file=sys.stderr,
         )
         sys.exit(1)

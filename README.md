@@ -22,7 +22,8 @@ This is the v1.0 release of the integration, refactored from an earlier G400-doo
 
 - Aqara camera on the same LAN as Home Assistant, with RTSP enabled (Aqara app > Device > More Settings > RTSP LAN Preview).
 - [AlexxIT's WebRTC](https://github.com/AlexxIT/WebRTC) custom component for the dashboard 2-way audio card.
-- Home Assistant 2026.2+ with go2rtc.
+- Home Assistant 2026.2+.
+- For live 2-way audio from the dashboard: a go2rtc server that loads `<config>/go2rtc.yaml`. Home Assistant's built-in go2rtc does not, so on most installs (including Home Assistant OS) this means running go2rtc separately, for example the go2rtc app. See [Which go2rtc to use](#which-go2rtc-to-use). Video, snapshots and `talk_audio_file` do not need it.
 
 ## Installation
 
@@ -60,7 +61,7 @@ If the badge doesn't appear, the camera and HA are probably not on the same mult
    - **No cameras found:** The form falls through to a manual IP entry directly.
 3. Enter RTSP credentials and submit.
 
-After install, restart Home Assistant once more so go2rtc reads the new stream config.
+After install, restart Home Assistant once more so go2rtc reads the new stream config. This applies to a go2rtc that loads `go2rtc.yaml`; see [Which go2rtc to use](#which-go2rtc-to-use).
 
 ## Entities
 
@@ -103,6 +104,21 @@ Reloads, options changes, disabling an entry and HA shutdown do not delete strea
 
 The running go2rtc server must actually load this configuration and permit the bridge executable. These flags do not bypass configuration loading or executable-access restrictions (including Home Assistant launch configurations that allow only ffmpeg). go2rtc variants that ignore these options have not been validated.
 
+### Which go2rtc to use
+
+**Home Assistant's built-in go2rtc cannot carry 2-way audio.** Home Assistant starts its own go2rtc with a config file it generates itself. That config does not include `<config>/go2rtc.yaml`, and it only allows go2rtc to run `ffmpeg`, so the bridge would be blocked even if the stream were loaded. Restarting Home Assistant does not change this. A WebRTC card pointed at `aqara_camera_CAMERA_IP` on the built-in go2rtc fails with `stream not found`.
+
+Home Assistant's go2rtc does create its own stream for each camera entity, named `aqara_camera_2_way_audio_<unique_id>_camera_ch<N>` (for example `aqara_camera_2_way_audio_lumi3.0123456789abcdef_camera_ch1`; enable `debug_ui` for the go2rtc integration to see the exact names). These streams carry the camera's video and audio but have no microphone path, so they are fine for viewing and listening, not for talking.
+
+**For 2-way audio, run a go2rtc that loads `<config>/go2rtc.yaml`**, such as the go2rtc app (AlexxIT repository) on Home Assistant OS, or a standalone go2rtc on another install type. Then:
+
+1. Point the WebRTC custom component at that go2rtc server in its integration settings.
+2. In this integration's options, set **Python interpreter for the 2-way audio bridge** to the interpreter that exists inside that go2rtc's environment, typically `python3`. By default the integration writes Home Assistant's own interpreter path into the exec source, which only exists when go2rtc runs in the Home Assistant container. The interpreter needs only the Python standard library; `ffmpeg` must be on that environment's `PATH`.
+3. Make sure that go2rtc sees the integration's files at the same path Home Assistant does (normally `/config/custom_components/aqara_camera_2_way_audio/bridge.py`).
+4. Restart that go2rtc after the integration writes or updates `go2rtc.yaml`.
+
+`bridge.py` does not need Home Assistant or any of its Python packages; it uses only the standard library and the `ffmpeg` binary (tested with Python 3.12).
+
 ### Dashboard card
 
 Add a [WebRTC Camera](https://github.com/AlexxIT/WebRTC) card to your dashboard:
@@ -139,7 +155,7 @@ style: >
   .fullscreen, .screenshot, .pictureinpicture { display: none }
 ```
 
-> **Note:** The card must use `url:` (go2rtc stream name), not `entity:` (HA entity ID). The go2rtc stream name is `aqara_camera_{ip_with_underscores}`.
+> **Note:** The card must use `url:` (go2rtc stream name), not `entity:` (HA entity ID). The go2rtc stream name is `aqara_camera_{ip_with_underscores}`, served by the go2rtc that loads `go2rtc.yaml` (see [Which go2rtc to use](#which-go2rtc-to-use)).
 
 > **Note:** The browser must be served over HTTPS for microphone access. The first connection will prompt for microphone permission.
 
@@ -150,6 +166,10 @@ By default, 2-way audio uses the high-quality stream (ch1). To change which RTSP
 1. **Settings > Devices & Services > Aqara Camera 2-way Audio > Configure**
 2. Pick the channel (1 = high, 2 = medium, 3 = low).
 3. Restart Home Assistant for go2rtc to re-read its config.
+
+### Changing the bridge interpreter
+
+**Settings > Devices & Services > Aqara Camera 2-way Audio > Configure > Python interpreter for the 2-way audio bridge** sets the interpreter go2rtc uses to run `bridge.py`. Leave it empty to use Home Assistant's own Python. Set it (for example to `python3`) when go2rtc runs outside the Home Assistant container. A bare name is looked up on go2rtc's `PATH`; spaces and `#` are not allowed. The integration rewrites its go2rtc stream with the new command; restart go2rtc to apply it.
 
 ### Remote access (outside your LAN)
 
@@ -301,6 +321,7 @@ Standard RTP (RFC 3550) with payload type 97 (dynamic AAC):
   | Model | Status |
   |---|---|
   | Aqara Camera G100 | Confirmed |
+  | Aqara Camera Hub G5 Pro (Wi-Fi) | Confirmed (firmware 4.5.80_0018.0017) |
   | Aqara Doorbell G400 | Confirmed |
   | Other Aqara cameras | Unknown -- PRs welcome to update this table |
 
@@ -311,6 +332,8 @@ go2rtc requires RTSP credentials in the source URL it consumes, so the integrati
 ## Known Limitations
 
 - Two-way audio requires [AlexxIT's WebRTC](https://github.com/AlexxIT/WebRTC) custom component.
+- Two-way audio requires a go2rtc that loads `<config>/go2rtc.yaml` and may run the bridge. Home Assistant's built-in go2rtc does neither; see [Which go2rtc to use](#which-go2rtc-to-use).
+- Home Assistant's own camera two-way audio (a Labs preview feature) is not supported. It sends microphone audio through the camera's RTSP stream, which Aqara cameras do not accept; they need the bridge, which Home Assistant's go2rtc will not run.
 - The dashboard card must use `url:` (go2rtc stream name), not `entity:` (HA entity ID).
 - A Home Assistant restart is required after initial install and after any change to the backchannel channel in options.
 - Backchannel audio quality is limited to G.711 A-law at 8 kHz (a go2rtc limitation).

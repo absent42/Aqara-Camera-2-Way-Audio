@@ -11,6 +11,7 @@ import voluptuous as vol
 
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
@@ -20,6 +21,7 @@ from . import go2rtc as go2rtc_mod
 from .const import (
     AAC_FRAME_SAMPLES,
     CONF_BACKCHANNEL_CHANNEL,
+    CONF_BRIDGE_PYTHON,
     CONF_CAMERA_IP,
     CONF_INSTANCE_NAME,
     CONF_MODEL_CODE,
@@ -29,13 +31,14 @@ from .const import (
     DOMAIN,
     FRAME_DURATION,
     MAX_AAC_FILE_BYTES,
-    PLATFORMS,
     PLAYBACK_DRAIN_DELAY,
 )
 from .protocol import extract_adts_frames
 from .talk import AqaraLanTalkClient
 
 _LOGGER = logging.getLogger(__name__)
+
+PLATFORMS: list[Platform] = [Platform.CAMERA]
 
 # Every key HA's target selector can send. TALK_AUDIO_SCHEMA allows extras,
 # so area/floor/label targets reach the handler even though only entity_id
@@ -207,7 +210,20 @@ async def _setup_go2rtc_config(
     rtsp_source = go2rtc_mod.build_rtsp_source(
         data.camera_ip, data.rtsp_username, data.rtsp_password, channel=channel,
     )
-    exec_source = go2rtc_mod.build_exec_source(hass.config.config_dir, data.camera_ip)
+    bridge_python = entry.options.get(CONF_BRIDGE_PYTHON) or None
+    if bridge_python is not None and not (
+        isinstance(bridge_python, str)
+        and go2rtc_mod.is_valid_interpreter(bridge_python)
+    ):
+        # The options flow rejects these; a hand-edited entry must still load.
+        _LOGGER.warning(
+            "Ignoring invalid bridge interpreter for %s; using Home Assistant's",
+            data.camera_ip,
+        )
+        bridge_python = None
+    exec_source = go2rtc_mod.build_exec_source(
+        hass.config.config_dir, data.camera_ip, python=bridge_python
+    )
     ffmpeg_source = f"ffmpeg:{stream_name}#video=copy#audio=opus#audio=copy"
 
     entry.runtime_data.go2rtc_stream_name = stream_name

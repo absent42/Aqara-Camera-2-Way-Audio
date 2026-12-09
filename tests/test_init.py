@@ -9,8 +9,10 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 
+from custom_components.aqara_camera_2_way_audio import go2rtc as go2rtc_mod
 from custom_components.aqara_camera_2_way_audio.const import (
     CONF_BACKCHANNEL_CHANNEL,
+    CONF_BRIDGE_PYTHON,
     DOMAIN,
 )
 
@@ -81,6 +83,48 @@ async def test_register_stream_uses_configured_channel(
 
     _, _, sources = captured_register_stream[0]
     assert "/ch2" in sources[0]
+
+
+async def test_register_stream_uses_configured_bridge_python(
+    hass: HomeAssistant,
+    camera_config_data: dict,
+    mock_talk_client,
+    captured_register_stream,
+) -> None:
+    """A configured interpreter replaces HA's Python in the exec source."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=camera_config_data,
+        unique_id=camera_config_data["camera_ip"],
+        options={CONF_BRIDGE_PYTHON: "python3"},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    _, _, sources = captured_register_stream[0]
+    assert sources[2].startswith("exec:python3 ")
+
+
+async def test_invalid_bridge_python_falls_back_to_ha_python(
+    hass: HomeAssistant,
+    camera_config_data: dict,
+    mock_talk_client,
+    captured_register_stream,
+) -> None:
+    """An invalid stored interpreter must not fail setup or reach go2rtc."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=camera_config_data,
+        unique_id=camera_config_data["camera_ip"],
+        options={CONF_BRIDGE_PYTHON: "python 3"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    _, _, sources = captured_register_stream[0]
+    assert sources[2].startswith(f"exec:{go2rtc_mod.sys.executable} ")
 
 
 async def test_persistent_notification_raised_on_setup(

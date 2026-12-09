@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover
 
 from custom_components.aqara_camera_2_way_audio.const import (
     CONF_BACKCHANNEL_CHANNEL,
+    CONF_BRIDGE_PYTHON,
     CONF_CAMERA_IP,
     CONF_DEVICE_ID,
     CONF_INSTANCE_NAME,
@@ -184,6 +185,62 @@ async def test_options_flow_changes_backchannel_channel(
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_BACKCHANNEL_CHANNEL] == 3
+
+
+async def _open_options(hass: HomeAssistant, camera_config_data: dict, options: dict):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data=camera_config_data,
+        unique_id=camera_config_data[CONF_CAMERA_IP],
+        options=options,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    return entry, result
+
+
+async def test_options_flow_sets_bridge_python(
+    hass: HomeAssistant, camera_config_data: dict, mock_talk_client
+) -> None:
+    """A valid interpreter is stored, trimmed of surrounding whitespace."""
+    entry, result = await _open_options(hass, camera_config_data, {})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_BACKCHANNEL_CHANNEL: 1, CONF_BRIDGE_PYTHON: "  python3 "},
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_BRIDGE_PYTHON] == "python3"
+
+
+async def test_options_flow_rejects_invalid_bridge_python(
+    hass: HomeAssistant, camera_config_data: dict, mock_talk_client
+) -> None:
+    """Whitespace or # inside the interpreter would corrupt the exec source."""
+    entry, result = await _open_options(hass, camera_config_data, {})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_BACKCHANNEL_CHANNEL: 1, CONF_BRIDGE_PYTHON: "/usr/bin/my python"},
+    )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {CONF_BRIDGE_PYTHON: "invalid_bridge_python"}
+    assert CONF_BRIDGE_PYTHON not in entry.options
+
+
+async def test_options_flow_clearing_bridge_python_restores_default(
+    hass: HomeAssistant, camera_config_data: dict, mock_talk_client
+) -> None:
+    """Leaving the field empty removes the option so HA's Python is used."""
+    entry, result = await _open_options(
+        hass, camera_config_data, {CONF_BRIDGE_PYTHON: "python3"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_BACKCHANNEL_CHANNEL: 2}
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert CONF_BRIDGE_PYTHON not in entry.options
+    assert entry.options[CONF_BACKCHANNEL_CHANNEL] == 2
 
 
 def _zc_info(

@@ -27,10 +27,12 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
 )
 
 from .const import (
     CONF_BACKCHANNEL_CHANNEL,
+    CONF_BRIDGE_PYTHON,
     CONF_CAMERA_IP,
     CONF_DEVICE_ID,
     CONF_INSTANCE_NAME,
@@ -43,6 +45,7 @@ from .const import (
     TCP_CONNECT_TIMEOUT,
 )
 from .discovery import DiscoveredCamera, async_scan_for_aqara_cameras
+from .go2rtc import is_valid_interpreter
 from .models import find_by_code
 
 _LOGGER = logging.getLogger(__name__)
@@ -335,20 +338,37 @@ class AqaraCameraOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
+            options = dict(user_input)
             # NumberSelector returns floats; cast to int at storage time so
             # entry.options[CONF_BACKCHANNEL_CHANNEL] is always a clean int.
-            user_input[CONF_BACKCHANNEL_CHANNEL] = int(user_input[CONF_BACKCHANNEL_CHANNEL])
-            return self.async_create_entry(title="", data=user_input)
+            options[CONF_BACKCHANNEL_CHANNEL] = int(options[CONF_BACKCHANNEL_CHANNEL])
+            # A cleared field is omitted by the frontend; empty means default.
+            bridge_python = str(options.pop(CONF_BRIDGE_PYTHON, "")).strip()
+            if bridge_python and not is_valid_interpreter(bridge_python):
+                errors[CONF_BRIDGE_PYTHON] = "invalid_bridge_python"
+            else:
+                if bridge_python:
+                    options[CONF_BRIDGE_PYTHON] = bridge_python
+                return self.async_create_entry(title="", data=options)
 
-        current = self._entry.options.get(
+        current_options = user_input or self._entry.options
+        current = current_options.get(
             CONF_BACKCHANNEL_CHANNEL, DEFAULT_BACKCHANNEL_CHANNEL
         )
+        current_python = current_options.get(CONF_BRIDGE_PYTHON, "")
 
         schema = vol.Schema({
             vol.Required(CONF_BACKCHANNEL_CHANNEL, default=current): NumberSelector(
                 NumberSelectorConfig(min=1, max=3, step=1, mode=NumberSelectorMode.BOX)
-            )
+            ),
+            vol.Optional(
+                CONF_BRIDGE_PYTHON,
+                description={"suggested_value": current_python},
+            ): TextSelector(),
         })
 
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(
+            step_id="init", data_schema=schema, errors=errors
+        )

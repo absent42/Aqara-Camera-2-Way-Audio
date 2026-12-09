@@ -1,6 +1,8 @@
-"""Constants for the Aqara Camera 2-Way Audio integration."""
+"""Constants for the Aqara Camera 2-Way Audio integration.
 
-from homeassistant.const import Platform
+This module must not import Home Assistant: bridge.py loads it in a
+go2rtc-spawned process whose Python may not have Home Assistant installed.
+"""
 
 DOMAIN = "aqara_camera_2_way_audio"
 
@@ -19,6 +21,10 @@ CONF_INSTANCE_NAME = "instance_name"  # e.g. "Doorbell-Camera-G400-1A12"
 # Options keys
 CONF_BACKCHANNEL_CHANNEL = "backchannel_channel"
 DEFAULT_BACKCHANNEL_CHANNEL = 1
+# Python interpreter go2rtc uses to run bridge.py. Absent or empty means
+# Home Assistant's own interpreter, which only a go2rtc running in the same
+# container can execute.
+CONF_BRIDGE_PYTHON = "bridge_python"
 
 # RTSP channels exposed by Aqara cameras (high, medium, low quality)
 CHANNELS = (1, 2, 3)
@@ -48,6 +54,3 @@ PLAYBACK_DRAIN_DELAY = 0.5  # seconds for camera speaker buffer to drain before 
 
 # Max size for files passed to talk_audio_file, to bound executor memory.
 MAX_AAC_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
-
-# Platforms
-PLATFORMS: list[Platform] = [Platform.CAMERA]

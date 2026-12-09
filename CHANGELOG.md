@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Aqara Camera Hub G5 Pro (Wi-Fi) added to the compatibility table ([#6](https://github.com/absent42/Aqara-Camera-2-Way-Audio/issues/6)).
+- New option **Python interpreter for the 2-way audio bridge** sets the interpreter written into the go2rtc exec source. Use it when go2rtc runs outside the Home Assistant container, for example the go2rtc app. Left empty, Home Assistant's own Python is used as before.
+
+### Fixed
+
+- `bridge.py` now runs under a Python without Home Assistant installed. It no longer loads the integration's `__init__.py`, and `const.py` no longer imports Home Assistant ([#6](https://github.com/absent42/Aqara-Camera-2-Way-Audio/issues/6)).
+
+### Documentation
+
+- Explained that Home Assistant's built-in go2rtc does not load `go2rtc.yaml` and only runs `ffmpeg`, so 2-way audio needs a separately run go2rtc such as the go2rtc app, and how to set that up.
+- Documented the `aqara_camera_2_way_audio_<unique_id>_camera_ch<N>` streams created by Home Assistant's go2rtc, which carry video and audio but not the microphone.
+- Noted that Home Assistant's Labs two-way audio feature is not supported.
+
 ## [v1.0.3] - 2026-11-03
 
 ### Fixed

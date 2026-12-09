@@ -49,12 +49,17 @@
       "init": {
         "title": "Aqara Camera options",
         "data": {
-          "backchannel_channel": "Channel used for 2-way audio"
+          "backchannel_channel": "Channel used for 2-way audio",
+          "bridge_python": "Python interpreter for the 2-way audio bridge"
         },
         "data_description": {
-          "backchannel_channel": "Which RTSP channel (1 = high, 2 = medium, 3 = low) the go2rtc backchannel routes through. Default: 1."
+          "backchannel_channel": "Which RTSP channel (1 = high, 2 = medium, 3 = low) the go2rtc backchannel routes through. Default: 1.",
+          "bridge_python": "Interpreter go2rtc uses to run bridge.py, for example python3. Leave empty to use Home Assistant's own Python, which works only when go2rtc runs in the Home Assistant container. Set this when go2rtc runs separately, such as the go2rtc app. No spaces or # characters."
         }
       }
+    },
+    "error": {
+      "invalid_bridge_python": "Enter a single interpreter name or path, without spaces or # characters."
     }
   },
   "entity": {

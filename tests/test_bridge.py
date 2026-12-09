@@ -6,8 +6,11 @@ import itertools
 import os
 import socket
 import struct
+import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
@@ -485,3 +488,41 @@ class TestFramePacer:
         d = bridge.FRAME_DURATION
         sends = self._run([10.0, 10.0 + d, 12.0, 12.0, 12.0])
         assert sends[2:] == [12.0, round(12.0 + d, 3), round(12.0 + 2 * d, 3)]
+
+
+class TestStandaloneBridge:
+    """bridge.py must run under a Python that has no Home Assistant installed.
+
+    A go2rtc that is not Home Assistant's (for example the go2rtc app) spawns
+    the bridge with its own interpreter. ``-I -S`` hides site-packages, so
+    homeassistant and voluptuous cannot be imported.
+    """
+
+    BRIDGE = Path(bridge.__file__).resolve()
+
+    def _run(self, cwd: Path, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-I", "-S", *args],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            cwd=cwd,
+        )
+
+    def test_script_starts_without_home_assistant(self, tmp_path: Path) -> None:
+        result = self._run(tmp_path, str(self.BRIDGE))
+        assert "ModuleNotFoundError" not in result.stderr
+        assert "Usage:" in result.stderr
+        assert result.returncode == 1
+
+    def test_bridge_modules_import_without_home_assistant(self, tmp_path: Path) -> None:
+        check = (
+            "import runpy, sys\n"
+            f"runpy.run_path({str(self.BRIDGE)!r}, run_name='standalone_check')\n"
+            "import custom_components.aqara_camera_2_way_audio.encoder\n"
+            "leaked = sorted(m for m in sys.modules"
+            " if m.split('.')[0] in ('homeassistant', 'voluptuous'))\n"
+            "assert not leaked, leaked\n"
+        )
+        result = self._run(tmp_path, "-c", check)
+        assert result.returncode == 0, result.stderr
